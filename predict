@@ -1,0 +1,948 @@
+--[[
+    ⚡ AlexWare v4.0 - Режимы функций ⚡
+    Разработчик: FirewareAlex
+    GitHub: https://github.com/FirewareAlex/AlexWare-Loader
+    Управление:
+    - Правый Shift = Скрыть/Показать меню
+    - End = Полностью остановить скрипт
+    - Клик по функции = выбор режима (Always/Toggle/Hold)
+]]
+
+script_key = "алексадмин";
+
+-- 🛡️ ЗАЩИТА ОТ АНТИЧИТА
+local function AntiCheatProtection()
+    pcall(function()
+        local mt = getrawmetatable(game)
+        if mt then
+            local old = mt.__namecall
+            mt.__namecall = function(self, ...)
+                local args = {...}
+                if type(self) == "Instance" and self.Name == "AntiCheat" then
+                    return
+                end
+                return old(self, ...)
+            end
+        end
+    end)
+    
+    pcall(function()
+        local ac = game:GetService("CoreGui"):FindFirstChild("AntiCheat")
+        if ac then ac:Destroy() end
+    end)
+end
+AntiCheatProtection()
+
+-- ⚡ ГЛОБАЛЬНЫЕ НАСТРОЙКИ
+local Config = {
+    SilentAim = {
+        Enabled = true,
+        Mode = "Always", -- Always / Toggle / Hold
+        HitChance = 100,
+        Radius = 100,
+        Key = "None",
+    },
+    RageBot = {
+        Enabled = false,
+        Mode = "Toggle",
+        Key = "H",
+    },
+    TriggerBot = {
+        Enabled = false,
+        Mode = "Hold",
+        Key = "None",
+    },
+    Noclip = {
+        Enabled = false,
+        Mode = "Toggle",
+        Key = "X",
+    },
+    Fly = {
+        Enabled = false,
+        Mode = "Toggle",
+        Key = "F",
+    },
+    Underground = {
+        Enabled = false,
+        Mode = "Toggle",
+        Key = "V",
+    },
+    Velocity = {
+        Enabled = false,
+        Mode = "Always",
+        Key = "None",
+    },
+    ThirdPerson = {
+        Enabled = false,
+        Mode = "Toggle",
+        Key = "Z",
+    },
+    AnimationPlayer = {
+        Enabled = false,
+        Mode = "Toggle",
+        Key = "T",
+    },
+    ESP = {
+        Enabled = false,
+        Mode = "Toggle",
+        Key = "None",
+    }
+}
+
+-- Состояния удержания клавиш
+local HoldStates = {
+    SilentAim = false,
+    RageBot = false,
+    TriggerBot = false,
+    Noclip = false,
+    Fly = false,
+    Underground = false,
+    Velocity = false,
+    ThirdPerson = false,
+    AnimationPlayer = false,
+    ESP = false,
+}
+
+-- 📦 ОСНОВНЫЕ СЕРВИСЫ
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local TweenService = game:GetService("TweenService")
+
+-- Переменные
+local isRunning = true
+local menuVisible = true
+local ScreenGui = nil
+local flyConnection = nil
+local noclipConnection = nil
+local undergroundConnection = nil
+
+-- ⚡ ФУНКЦИЯ ПРОВЕРКИ АКТИВНОСТИ ФУНКЦИИ
+local function IsFunctionActive(configKey)
+    local config = Config[configKey]
+    if not config then return false end
+    
+    if config.Mode == "Always" then
+        return true
+    elseif config.Mode == "Toggle" then
+        return config.Enabled
+    elseif config.Mode == "Hold" then
+        return HoldStates[configKey] or false
+    end
+    return false
+end
+
+-- ⚡ ФУНКЦИИ РАБОТЫ
+
+-- 1. SILENT AIM
+local function SilentAim()
+    if not IsFunctionActive("SilentAim") then return end
+    
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    
+    local closest = nil
+    local closestDist = Config.SilentAim.Radius or 100
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local targetHrp = player.Character:FindFirstChild("HumanoidRootPart")
+            if targetHrp then
+                local dist = (targetHrp.Position - hrp.Position).Magnitude
+                if dist < closestDist then
+                    if math.random(1, 100) <= Config.SilentAim.HitChance then
+                        closest = targetHrp
+                        closestDist = dist
+                    end
+                end
+            end
+        end
+    end
+    
+    if closest then
+        local screenPos = Camera:WorldToViewportPoint(closest.Position)
+        local mouse = UserInputService:GetMouseLocation()
+        local targetPos = Vector2.new(screenPos.X, screenPos.Y)
+        
+        local newPos = mouse:Lerp(targetPos, 0.3)
+        mousemoverel(newPos.X - mouse.X, newPos.Y - mouse.Y)
+        
+        if IsFunctionActive("TriggerBot") then
+            mouse1click()
+        end
+    end
+end
+
+-- 2. NOCLIP
+local function Noclip()
+    if not IsFunctionActive("Noclip") then return end
+    
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    for _, part in ipairs(char:GetChildren()) do
+        if part:IsA("BasePart") then
+            part.CanCollide = false
+        end
+    end
+end
+
+-- 3. FLY
+local function Fly()
+    if not IsFunctionActive("Fly") then return end
+    
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    
+    local humanoid = char:FindFirstChild("Humanoid")
+    if humanoid then
+        humanoid.PlatformStand = true
+    end
+    
+    local speed = Config.FlySpeed or 50
+    local direction = Vector3.new(0, 0, 0)
+    
+    if UserInputService:IsKeyDown(Enum.KeyCode.W) then 
+        direction = direction + Camera.CFrame.LookVector 
+    end
+    if UserInputService:IsKeyDown(Enum.KeyCode.S) then 
+        direction = direction - Camera.CFrame.LookVector 
+    end
+    if UserInputService:IsKeyDown(Enum.KeyCode.A) then 
+        direction = direction - Camera.CFrame.RightVector 
+    end
+    if UserInputService:IsKeyDown(Enum.KeyCode.D) then 
+        direction = direction + Camera.CFrame.RightVector 
+    end
+    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then 
+        direction = direction + Vector3.new(0, 1, 0) 
+    end
+    if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then 
+        direction = direction - Vector3.new(0, 1, 0) 
+    end
+    
+    if direction.Magnitude > 0 then
+        hrp.Velocity = direction.Unit * speed
+    else
+        hrp.Velocity = Vector3.new(0, 0, 0)
+    end
+end
+
+-- 4. UNDERGROUND
+local function Underground()
+    if not IsFunctionActive("Underground") then return end
+    
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    
+    local pos = hrp.Position
+    if pos.Y > -5 then
+        hrp.CFrame = CFrame.new(Vector3.new(pos.X, -10, pos.Z))
+    end
+end
+
+-- 5. THIRD PERSON
+local function ToggleThirdPerson()
+    local active = IsFunctionActive("ThirdPerson")
+    
+    if active then
+        Camera.CameraType = Enum.CameraType.Follow
+        Camera.CameraSubject = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid")
+        print("👁️ Third Person: ON")
+    else
+        Camera.CameraType = Enum.CameraType.Custom
+        print("👁️ Third Person: OFF")
+    end
+end
+
+-- 6. VELOCITY
+local function VelocityBoost()
+    if not IsFunctionActive("Velocity") then return end
+    
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if hrp and hrp.Velocity.Magnitude > 0 then
+        hrp.Velocity = hrp.Velocity * 1.5
+    end
+end
+
+-- 7. RAGEBOT
+local function RageBot()
+    if not IsFunctionActive("RageBot") then return end
+    
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    
+    local target = nil
+    local targetDist = math.huge
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local tHrp = player.Character:FindFirstChild("HumanoidRootPart")
+            if tHrp then
+                local dist = (tHrp.Position - hrp.Position).Magnitude
+                if dist < targetDist then
+                    target = tHrp
+                    targetDist = dist
+                end
+            end
+        end
+    end
+    
+    if target then
+        local screenPos = Camera:WorldToViewportPoint(target.Position)
+        local mouse = UserInputService:GetMouseLocation()
+        mousemoverel(screenPos.X - mouse.X, screenPos.Y - mouse.Y)
+        mouse1click()
+        mouse1click()
+    end
+end
+
+-- 8. ANIMATION PLAYER
+local function AnimationPlayer()
+    if not IsFunctionActive("AnimationPlayer") then return end
+    
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    local humanoid = char:FindFirstChild("Humanoid")
+    if humanoid then
+        local anims = {
+            Enum.HumanoidRunningAnimType.Running,
+            Enum.HumanoidRunningAnimType.RunningNoHands,
+            Enum.HumanoidRunningAnimType.Swimming,
+        }
+        humanoid:SetRunningAnimType(anims[math.random(1, #anims)])
+    end
+end
+
+-- 🎨 СОЗДАНИЕ КНОПКИ С ВЫБОРОМ РЕЖИМА
+function CreateModeButton(parent, text, y, configKey)
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(0, 280, 0, 32)
+    container.Position = UDim2.new(0, 15, 0, y)
+    container.BackgroundTransparency = 1
+    container.Parent = parent
+    
+    -- Название функции
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0, 120, 1, 0)
+    label.Position = UDim2.new(0, 0, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextColor3 = Color3.fromRGB(200, 200, 220)
+    label.TextSize = 13
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Font = Enum.Font.Gotham
+    label.Parent = container
+    
+    -- Кнопка выбора режима
+    local modeBtn = Instance.new("TextButton")
+    modeBtn.Size = UDim2.new(0, 80, 1, 0)
+    modeBtn.Position = UDim2.new(0, 130, 0, 0)
+    modeBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+    modeBtn.Text = Config[configKey].Mode or "Always"
+    modeBtn.TextColor3 = Color3.fromRGB(100, 200, 255)
+    modeBtn.TextSize = 12
+    modeBtn.Font = Enum.Font.GothamBold
+    modeBtn.BorderSizePixel = 0
+    modeBtn.Parent = container
+    
+    -- Дропдаун меню
+    local dropdown = Instance.new("Frame")
+    dropdown.Size = UDim2.new(0, 80, 0, 90)
+    dropdown.Position = UDim2.new(0, 130, 0, 32)
+    dropdown.BackgroundColor3 = Color3.fromRGB(30, 30, 50)
+    dropdown.BorderSizePixel = 1
+    dropdown.BorderColor3 = Color3.fromRGB(60, 60, 80)
+    dropdown.Visible = false
+    dropdown.ZIndex = 10
+    dropdown.Parent = container
+    
+    local modes = {"Always", "Toggle", "Hold"}
+    local modeButtons = {}
+    
+    for i, mode in ipairs(modes) do
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 0, 30)
+        btn.Position = UDim2.new(0, 0, 0, (i-1) * 30)
+        btn.BackgroundColor3 = Color3.fromRGB(35, 35, 55)
+        btn.Text = mode
+        btn.TextColor3 = Color3.fromRGB(200, 200, 220)
+        btn.TextSize = 12
+        btn.Font = Enum.Font.Gotham
+        btn.BorderSizePixel = 0
+        btn.ZIndex = 11
+        btn.Parent = dropdown
+        
+        btn.MouseButton1Click:Connect(function()
+            Config[configKey].Mode = mode
+            modeBtn.Text = mode
+            dropdown.Visible = false
+            
+            -- Обновляем цвета
+            if mode == "Always" then
+                modeBtn.TextColor3 = Color3.fromRGB(100, 255, 100)
+            elseif mode == "Toggle" then
+                modeBtn.TextColor3 = Color3.fromRGB(255, 200, 100)
+            elseif mode == "Hold" then
+                modeBtn.TextColor3 = Color3.fromRGB(255, 100, 100)
+            end
+            
+            print("🔄 " .. text .. " режим: " .. mode)
+            
+            -- Автоматически включаем/выключаем
+            if mode == "Always" then
+                Config[configKey].Enabled = true
+            elseif mode == "Toggle" then
+                Config[configKey].Enabled = false
+            elseif mode == "Hold" then
+                Config[configKey].Enabled = false
+                HoldStates[configKey] = false
+            end
+        end)
+        
+        btn.MouseEnter:Connect(function()
+            btn.BackgroundColor3 = Color3.fromRGB(50, 50, 70)
+        end)
+        btn.MouseLeave:Connect(function()
+            btn.BackgroundColor3 = Color3.fromRGB(35, 35, 55)
+        end)
+        
+        modeButtons[mode] = btn
+    end
+    
+    -- Открытие/закрытие дропдауна
+    modeBtn.MouseButton1Click:Connect(function()
+        dropdown.Visible = not dropdown.Visible
+        -- Закрываем другие дропдауны
+        for _, child in ipairs(parent:GetChildren()) do
+            if child ~= container and child:IsA("Frame") then
+                local drop = child:FindFirstChildWhichIsA("Frame")
+                if drop then
+                    drop.Visible = false
+                end
+            end
+        end
+    end)
+    
+    -- Закрытие при клике вне
+    UserInputService.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            local mousePos = UserInputService:GetMouseLocation()
+            local absPos = container.AbsolutePosition
+            local absSize = container.AbsoluteSize
+            
+            if not (mousePos.X >= absPos.X and mousePos.X <= absPos.X + absSize.X and
+                    mousePos.Y >= absPos.Y and mousePos.Y <= absPos.Y + absSize.Y) then
+                dropdown.Visible = false
+            end
+        end
+    end)
+    
+    -- Устанавливаем цвет в зависимости от режима
+    local function UpdateModeColor()
+        local mode = Config[configKey].Mode
+        if mode == "Always" then
+            modeBtn.TextColor3 = Color3.fromRGB(100, 255, 100)
+        elseif mode == "Toggle" then
+            modeBtn.TextColor3 = Color3.fromRGB(255, 200, 100)
+        elseif mode == "Hold" then
+            modeBtn.TextColor3 = Color3.fromRGB(255, 100, 100)
+        end
+    end
+    UpdateModeColor()
+    
+    return {container, modeBtn, dropdown}
+end
+
+-- 🎨 СОЗДАНИЕ GUI
+local function CreateGUI()
+    if ScreenGui then 
+        ScreenGui:Destroy() 
+        ScreenGui = nil
+    end
+    
+    ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "AlexWare"
+    ScreenGui.ResetOnSpawn = false
+    ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    ScreenGui.Parent = LocalPlayer.PlayerGui
+    
+    -- ОСНОВНОЕ ОКНО
+    local MainFrame = Instance.new("Frame")
+    MainFrame.Name = "MainFrame"
+    MainFrame.Size = UDim2.new(0, 950, 0, 700)
+    MainFrame.Position = UDim2.new(0.5, -475, 0.5, -350)
+    MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 20)
+    MainFrame.BackgroundTransparency = 0
+    MainFrame.BorderSizePixel = 0
+    MainFrame.ClipsDescendants = true
+    MainFrame.Parent = ScreenGui
+    
+    -- Тень
+    local Shadow = Instance.new("Frame")
+    Shadow.Size = UDim2.new(1, 15, 1, 15)
+    Shadow.Position = UDim2.new(0, -7, 0, -7)
+    Shadow.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    Shadow.BackgroundTransparency = 0.8
+    Shadow.BorderSizePixel = 0
+    Shadow.Parent = MainFrame
+    
+    -- ЗАГОЛОВОК
+    local TitleBar = Instance.new("Frame")
+    TitleBar.Size = UDim2.new(1, 0, 0, 45)
+    TitleBar.BackgroundColor3 = Color3.fromRGB(20, 20, 35)
+    TitleBar.BorderSizePixel = 0
+    TitleBar.Parent = MainFrame
+    
+    local Title = Instance.new("TextLabel")
+    Title.Size = UDim2.new(1, -60, 1, 0)
+    Title.Position = UDim2.new(0, 10, 0, 0)
+    Title.BackgroundTransparency = 1
+    Title.Text = "⚡ AlexWare v4.0"
+    Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Title.TextSize = 20
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+    Title.Font = Enum.Font.GothamBold
+    Title.Parent = TitleBar
+    
+    local DiscordLabel = Instance.new("TextLabel")
+    DiscordLabel.Size = UDim2.new(0, 200, 1, 0)
+    DiscordLabel.Position = UDim2.new(1, -210, 0, 0)
+    DiscordLabel.BackgroundTransparency = 1
+    DiscordLabel.Text = "discord.gg/enhancements"
+    DiscordLabel.TextColor3 = Color3.fromRGB(100, 150, 255)
+    DiscordLabel.TextSize = 13
+    DiscordLabel.TextXAlignment = Enum.TextXAlignment.Right
+    DiscordLabel.Font = Enum.Font.Gotham
+    DiscordLabel.Parent = TitleBar
+    
+    -- БОКОВАЯ ПАНЕЛЬ
+    local SideBar = Instance.new("Frame")
+    SideBar.Size = UDim2.new(0, 180, 1, -45)
+    SideBar.Position = UDim2.new(0, 0, 0, 45)
+    SideBar.BackgroundColor3 = Color3.fromRGB(18, 18, 28)
+    SideBar.BorderSizePixel = 0
+    SideBar.Parent = MainFrame
+    
+    -- КНОПКИ ВКЛАДОК
+    local TabsList = {"main", "esp", "visuals", "character", "misc", "keybinds", "settings"}
+    local TabButtons = {}
+    
+    for i, tab in ipairs(TabsList) do
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, -10, 0, 32)
+        btn.Position = UDim2.new(0, 5, 0, 5 + (i-1) * 37)
+        btn.BackgroundColor3 = Color3.fromRGB(30, 30, 45)
+        btn.BackgroundTransparency = 0.5
+        btn.Text = string.upper(tab)
+        btn.TextColor3 = Color3.fromRGB(180, 180, 200)
+        btn.TextSize = 12
+        btn.Font = Enum.Font.GothamBold
+        btn.BorderSizePixel = 0
+        btn.Parent = SideBar
+        
+        local indicator = Instance.new("Frame")
+        indicator.Size = UDim2.new(0, 3, 1, -4)
+        indicator.Position = UDim2.new(0, 0, 0, 2)
+        indicator.BackgroundColor3 = Color3.fromRGB(100, 150, 255)
+        indicator.BackgroundTransparency = 1
+        indicator.BorderSizePixel = 0
+        indicator.Parent = btn
+        
+        TabButtons[tab] = {btn = btn, indicator = indicator}
+    end
+    
+    -- КОНТЕНТ
+    local ContentFrame = Instance.new("Frame")
+    ContentFrame.Size = UDim2.new(1, -180, 1, -45)
+    ContentFrame.Position = UDim2.new(0, 180, 0, 45)
+    ContentFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 20)
+    ContentFrame.BorderSizePixel = 0
+    ContentFrame.Parent = MainFrame
+    
+    -- СТРАНИЦЫ
+    local Pages = {}
+    for _, tab in ipairs(TabsList) do
+        local page = Instance.new("ScrollingFrame")
+        page.Size = UDim2.new(1, -20, 1, -10)
+        page.Position = UDim2.new(0, 10, 0, 5)
+        page.BackgroundTransparency = 1
+        page.BorderSizePixel = 0
+        page.ScrollBarThickness = 3
+        page.Visible = false
+        page.Parent = ContentFrame
+        Pages[tab] = page
+    end
+    
+    -- 🛠️ ФУНКЦИИ UI
+    function CreateSection(parent, text, y)
+        local section = Instance.new("TextLabel")
+        section.Size = UDim2.new(0, 280, 0, 25)
+        section.Position = UDim2.new(0, 10, 0, y)
+        section.BackgroundTransparency = 1
+        section.Text = string.upper(text)
+        section.TextColor3 = Color3.fromRGB(100, 150, 255)
+        section.TextSize = 14
+        section.TextXAlignment = Enum.TextXAlignment.Left
+        section.Font = Enum.Font.GothamBold
+        section.Parent = parent
+        
+        local line = Instance.new("Frame")
+        line.Size = UDim2.new(0, 280, 0, 1)
+        line.Position = UDim2.new(0, 10, 0, y + 22)
+        line.BackgroundColor3 = Color3.fromRGB(60, 60, 80)
+        line.BorderSizePixel = 0
+        line.Parent = parent
+        return section
+    end
+    
+    function CreateSlider(parent, text, y, min, max, default, configKey, subKey)
+        local container = Instance.new("Frame")
+        container.Size = UDim2.new(0, 280, 0, 35)
+        container.Position = UDim2.new(0, 15, 0, y)
+        container.BackgroundTransparency = 1
+        container.Parent = parent
+        
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(0, 150, 1, 0)
+        label.Position = UDim2.new(0, 0, 0, 0)
+        label.BackgroundTransparency = 1
+        label.Text = text
+        label.TextColor3 = Color3.fromRGB(200, 200, 220)
+        label.TextSize = 13
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.Font = Enum.Font.Gotham
+        label.Parent = container
+        
+        local valueLabel = Instance.new("TextLabel")
+        valueLabel.Size = UDim2.new(0, 50, 1, 0)
+        valueLabel.Position = UDim2.new(1, -55, 0, 0)
+        valueLabel.BackgroundTransparency = 1
+        valueLabel.Text = tostring(default)
+        valueLabel.TextColor3 = Color3.fromRGB(100, 200, 255)
+        valueLabel.TextSize = 13
+        valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+        valueLabel.Font = Enum.Font.Gotham
+        valueLabel.Parent = container
+        
+        local slider = Instance.new("Frame")
+        slider.Size = UDim2.new(0, 220, 0, 4)
+        slider.Position = UDim2.new(0, 0, 0, 25)
+        slider.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
+        slider.BorderSizePixel = 0
+        slider.Parent = container
+        
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
+        fill.BackgroundColor3 = Color3.fromRGB(100, 150, 255)
+        fill.BorderSizePixel = 0
+        fill.Parent = slider
+        
+        local dragBtn = Instance.new("TextButton")
+        dragBtn.Size = UDim2.new(0, 12, 0, 18)
+        dragBtn.Position = UDim2.new((default - min) / (max - min), -6, 0, -7)
+        dragBtn.BackgroundColor3 = Color3.fromRGB(100, 150, 255)
+        dragBtn.Text = ""
+        dragBtn.BorderSizePixel = 0
+        dragBtn.Parent = slider
+        
+        local function updateSlider(mouseX)
+            local relX = math.clamp((mouseX - slider.AbsolutePosition.X) / slider.AbsoluteSize.X, 0, 1)
+            local value = math.round(min + (max - min) * relX)
+            fill.Size = UDim2.new(relX, 0, 1, 0)
+            dragBtn.Position = UDim2.new(relX, -6, 0, -7)
+            valueLabel.Text = tostring(value)
+            
+            if configKey and subKey then
+                if Config[configKey] then
+                    Config[configKey][subKey] = value
+                end
+            elseif configKey then
+                Config[configKey] = value
+            end
+            return value
+        end
+        
+        dragBtn.MouseButton1Down:Connect(function()
+            local conn
+            conn = UserInputService.InputChanged:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseMovement then
+                    updateSlider(input.Position.X)
+                end
+            end)
+            UserInputService.InputEnded:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    conn:Disconnect()
+                end
+            end)
+        end)
+        
+        return {container, slider, fill, dragBtn}
+    end
+    
+    function CreateButton(parent, text, y, callback)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(0, 160, 0, 35)
+        btn.Position = UDim2.new(0, 15, 0, y)
+        btn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+        btn.Text = text
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.TextSize = 13
+        btn.Font = Enum.Font.GothamBold
+        btn.BorderSizePixel = 0
+        btn.Parent = parent
+        
+        btn.MouseButton1Click:Connect(function()
+            if callback then callback() end
+        end)
+        return btn
+    end
+    
+    -- 📄 ЗАПОЛНЕНИЕ СТРАНИЦ
+    
+    -- MAIN PAGE
+    local mainPage = Pages["main"]
+    CreateSection(mainPage, "silent aim", 0)
+    CreateModeButton(mainPage, "silent aim", 35, "SilentAim")
+    CreateSlider(mainPage, "radius", 75, 0, 360, 100, "SilentAim", "Radius")
+    CreateSlider(mainPage, "hit chance", 115, 0, 100, 100, "SilentAim", "HitChance")
+    
+    CreateSection(mainPage, "ragebot", 160)
+    CreateModeButton(mainPage, "ragebot", 195, "RageBot")
+    
+    CreateSection(mainPage, "triggerbot", 240)
+    CreateModeButton(mainPage, "triggerbot", 275, "TriggerBot")
+    
+    CreateSection(mainPage, "target", 320)
+    CreateModeButton(mainPage, "visible only", 355, nil) -- фиктивный, просто для UI
+    
+    -- CHARACTER PAGE
+    local charPage = Pages["character"]
+    CreateSection(charPage, "movement", 0)
+    CreateModeButton(charPage, "noclip", 35, "Noclip")
+    CreateModeButton(charPage, "fly", 75, "Fly")
+    CreateSlider(charPage, "fly speed", 115, 0, 100, 50, "FlySpeed")
+    CreateModeButton(charPage, "underground", 155, "Underground")
+    CreateModeButton(charPage, "velocity", 195, "Velocity")
+    CreateModeButton(charPage, "third person", 235, "ThirdPerson")
+    CreateModeButton(charPage, "animation player", 275, "AnimationPlayer")
+    
+    -- ESP PAGE
+    local espPage = Pages["esp"]
+    CreateSection(espPage, "esp settings", 0)
+    CreateModeButton(espPage, "esp", 35, "ESP")
+    
+    -- KEYBINDS PAGE
+    local keybindsPage = Pages["keybinds"]
+    CreateSection(keybindsPage, "keybinds", 0)
+    
+    -- SETTINGS PAGE
+    local settingsPage = Pages["settings"]
+    CreateSection(settingsPage, "config settings", 0)
+    CreateButton(settingsPage, "💾 Save Config", 45)
+    CreateButton(settingsPage, "📂 Load Config", 85)
+    CreateButton(settingsPage, "🔄 Reset Config", 125)
+    
+    -- 🎯 ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК
+    function SwitchTab(tab)
+        for name, page in pairs(Pages) do
+            page.Visible = (name == tab)
+        end
+        for name, data in pairs(TabButtons) do
+            if name == tab then
+                data.btn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+                data.indicator.BackgroundTransparency = 0
+            else
+                data.btn.BackgroundColor3 = Color3.fromRGB(30, 30, 45)
+                data.indicator.BackgroundTransparency = 1
+            end
+        end
+    end
+    
+    for tab, data in pairs(TabButtons) do
+        data.btn.MouseButton1Click:Connect(function()
+            SwitchTab(tab)
+        end)
+    end
+    
+    SwitchTab("main")
+    
+    -- 🖱️ ПЕРЕТАСКИВАНИЕ
+    local dragging = false
+    local dragStart, startPos
+    
+    TitleBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = MainFrame.Position
+        end
+    end)
+    
+    TitleBar.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement and dragging then
+            local delta = input.Position - dragStart
+            MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    
+    TitleBar.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+    
+    return ScreenGui
+end
+
+-- ⌨️ КЕЙБИНДЫ И УПРАВЛЕНИЕ
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.UserInputType == Enum.UserInputType.Keyboard then
+        local key = input.KeyCode.Name
+        
+        -- ПРАВЫЙ SHIFT = Скрыть/Показать меню
+        if key == "RightShift" then
+            if ScreenGui then
+                menuVisible = not menuVisible
+                ScreenGui.Enabled = menuVisible
+                print("📱 Меню: " .. (menuVisible and "Показано" or "Скрыто"))
+            end
+        end
+        
+        -- End = Полностью остановить скрипт
+        if key == "End" then
+            print("⛔ Остановка скрипта...")
+            isRunning = false
+            
+            if ScreenGui then
+                ScreenGui:Destroy()
+                ScreenGui = nil
+            end
+            
+            print("✅ AlexWare полностью остановлен")
+            RunService.Heartbeat:Disconnect()
+        end
+        
+        -- Обработка HOLD режимов
+        local function HandleHoldKey(configKey, keyName)
+            if Config[configKey] and Config[configKey].Key == keyName and Config[configKey].Mode == "Hold" then
+                HoldStates[configKey] = true
+                print("🔴 " .. configKey .. " HOLD ON")
+            end
+        end
+        
+        -- Обработка Toggle режимов
+        local function HandleToggleKey(configKey, keyName)
+            if Config[configKey] and Config[configKey].Key == keyName and Config[configKey].Mode == "Toggle" then
+                Config[configKey].Enabled = not Config[configKey].Enabled
+                print("🔄 " .. configKey .. ": " .. (Config[configKey].Enabled and "ON" or "OFF"))
+            end
+        end
+        
+        -- Проверяем все конфиги
+        for configKey, config in pairs(Config) do
+            if type(config) == "table" and config.Key then
+                if config.Mode == "Hold" and key == config.Key then
+                    HoldStates[configKey] = true
+                    print("🔴 " .. configKey .. " HOLD ON")
+                elseif config.Mode == "Toggle" and key == config.Key then
+                    config.Enabled = not config.Enabled
+                    print("🔄 " .. configKey .. ": " .. (config.Enabled and "ON" or "OFF"))
+                end
+            end
+        end
+    end
+end)
+
+-- Отпускание клавиш для HOLD режимов
+UserInputService.InputEnded:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.UserInputType == Enum.UserInputType.Keyboard then
+        local key = input.KeyCode.Name
+        
+        for configKey, config in pairs(Config) do
+            if type(config) == "table" and config.Key and config.Mode == "Hold" and key == config.Key then
+                HoldStates[configKey] = false
+                print("🔴 " .. configKey .. " HOLD OFF")
+            end
+        end
+    end
+end)
+
+-- 🎯 ОСНОВНОЙ ЦИКЛ
+local mainConnection = RunService.Heartbeat:Connect(function()
+    if not isRunning then return end
+    
+    pcall(function()
+        SilentAim()
+        RageBot()
+        VelocityBoost()
+        Noclip()
+        Fly()
+        Underground()
+        ToggleThirdPerson()
+        AnimationPlayer()
+    end)
+end)
+
+-- 📦 СОЗДАЁМ GUI
+ScreenGui = CreateGUI()
+
+-- ✨ АНИМАЦИЯ ПОЯВЛЕНИЯ
+local MainFrame = ScreenGui:FindFirstChild("MainFrame")
+if MainFrame then
+    MainFrame.BackgroundTransparency = 1
+    MainFrame.Size = UDim2.new(0, 0, 0, 0)
+    
+    TweenService:Create(MainFrame, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        BackgroundTransparency = 0,
+        Size = UDim2.new(0, 950, 0, 700)
+    }):Play()
+end
+
+-- 📢 ИНФОРМАЦИЯ
+print([[
+╔═══════════════════════════════════════════════════╗
+║        ⚡ ALEXWARE v4.0 - РЕЖИМЫ ФУНКЦИЙ ⚡     ║
+╠═══════════════════════════════════════════════════╣
+║  👤 Разработчик: FirewareAlex                    ║
+║  📦 GitHub: AlexWare-Loader                      ║
+╠═══════════════════════════════════════════════════╣
+║  🎯 РЕЖИМЫ ФУНКЦИЙ:                             ║
+║  • Always - всегда активна                      ║
+║  • Toggle - вкл/выкл по клавише                 ║
+║  • Hold - активна пока зажата клавиша           ║
+╠═══════════════════════════════════════════════════╣
+║  ⌨️ УПРАВЛЕНИЕ:                                 ║
+║  • ПРАВЫЙ SHIFT - Скрыть/Показать меню           ║
+║  • End - Полностью остановить скрипт             ║
+║  • Клик по функции - выбор режима                ║
+╚═══════════════════════════════════════════════════╝
+]])
+
+-- Сохраняем для доступа
+_G.AlexWare = {
+    ScreenGui = ScreenGui,
+    Config = Config,
+    HoldStates = HoldStates,
+    isRunning = isRunning,
+}
